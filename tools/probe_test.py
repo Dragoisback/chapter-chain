@@ -139,6 +139,14 @@ def main():
         s = snap(page(f"<main>{paragraphs(8)}</main>"))
         check("unknown container", s["ready"], s["reasons"])
 
+        div_blocks = "".join(f"<div>{SENTENCE * 4}</div>" for _ in range(8))
+        s = snap(page(f'<main><div class="chapter-content">{div_blocks}</div></main>', head=ld(True)))
+        check("div-only chapter layout", s["ready"] and s["paragraphs"] == 8, s)
+
+        short_free = page(f'<main><div class="chapter-content"><p>{SENTENCE * 2}</p></div></main>', head=ld(True))
+        s = snap(short_free)
+        check("short explicitly-free chapter is ready", s["ready"], s["reasons"])
+
         s = snap(page(CONTENT, head=ld("True", lambda n: {"@graph": [{"@type": "WebPage"}, n]})))
         check("@graph and string True", s["ready"] and s["jsonLd"]["articles"] == 1, s["jsonLd"])
         s = snap(page(CONTENT, head=ld(True, lambda n: [n, {"@type": ["Article"], "isAccessibleForFree": False}])))
@@ -258,6 +266,13 @@ def main():
         check("log in button", state(page("<button>Log in</button>")) == "out")
         check("blank page", state(page("")) == "unknown")
         check("user key", state(page(""), {"user": {"userName": "me"}}) == "in")
+        check("profile link means signed in", state(page('<a href="/profile">Me</a>')) == "in")
+        hydrated_user = '''<div id="root"></div><script>
+          const data = { user: { id: 42, userName: "cultivator" } };
+          const client = { getQueryCache: () => ({ getAll: () => [{ state: { data } }] }) };
+          document.getElementById('root')['__reactContainer$u'] = { child: { memoizedProps: { client } } };
+        </script>'''
+        check("hydrated react query user means signed in", state(page(hydrated_user)) == "in")
 
         load(page('<button onclick="window.__clicks.push(\'login\')">Log In</button>'), url=SITE + "/")
         check("start login clicks Log in", tab.evaluate("window.__cc.startLogin()")["state"] == "clicked"

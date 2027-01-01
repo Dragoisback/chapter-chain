@@ -59,6 +59,10 @@
         </service>
 
         <receiver
+            android:name=".service.RunActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".scheduler.AlarmReceiver"
             android:exported="false" />
 

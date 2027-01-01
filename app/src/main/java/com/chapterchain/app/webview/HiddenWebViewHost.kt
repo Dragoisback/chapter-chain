@@ -8,6 +8,7 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -27,13 +28,21 @@ class HiddenWebViewHost(private val context: Context) {
         fun release() = onRelease()
     }
 
+    @Volatile
+    private var virtualDisplayFailed = false
+
     /** Main thread only. Falls back to a laid-out but unattached WebView if no display can be made. */
-    fun open(profileName: String): Hosted = try {
-        onVirtualDisplay(profileName)
-    } catch (e: RunFailure) {
-        throw e
-    } catch (e: Exception) {
-        unattached(profileName)
+    fun open(profileName: String): Hosted {
+        if (virtualDisplayFailed) return unattached(profileName)
+        return try {
+            onVirtualDisplay(profileName)
+        } catch (e: RunFailure) {
+            throw e
+        } catch (e: Exception) {
+            virtualDisplayFailed = true
+            Log.w(TAG, "VirtualDisplay Presentation unavailable; using unattached WebView fallback", e)
+            unattached(profileName)
+        }
     }
 
     private fun onVirtualDisplay(profileName: String): Hosted {
@@ -60,7 +69,8 @@ class HiddenWebViewHost(private val context: Context) {
                 ),
             )
             display = virtual
-            val window = Presentation(context, virtual.display)
+            val displayContext = context.createDisplayContext(virtual.display)
+            val window = Presentation(displayContext, virtual.display)
             presentation = window
             val view = WebViewFactory.create(window.context, profileName)
             webView = view
@@ -123,6 +133,7 @@ class HiddenWebViewHost(private val context: Context) {
     }
 
     private companion object {
+        const val TAG = "HiddenWebViewHost"
         const val WIDTH = 1080
         const val HEIGHT = 1920
 

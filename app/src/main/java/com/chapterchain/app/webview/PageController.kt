@@ -87,12 +87,13 @@ class PageController(private val webView: WebView, private val probeSource: Stri
 
     private suspend fun navigate(timeoutMillis: Long, start: () -> Unit): Boolean {
         if (rendererGone) return false
+        webView.stopLoading()
         mainFrameError = null
         httpError = null
         val before = navigation.value.started
         start()
         return withTimeoutOrNull(timeoutMillis) {
-            navigation.first { it.started > before && it.finished >= it.started }
+            navigation.first { it.started > before && it.finished == it.started }
             true
         } ?: false
     }
@@ -164,7 +165,10 @@ class PageController(private val webView: WebView, private val probeSource: Stri
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
             handler.cancel()
             note("SSL error ${error.primaryError} at ${error.url}")
-            if (error.url == requested) mainFrameError = "SSL certificate error ${error.primaryError}"
+            val errHost = runCatching { Uri.parse(error.url).host.orEmpty().lowercase() }.getOrDefault("")
+            if (error.url == requested || errHost == "wuxiaworld.com" || errHost.endsWith(".wuxiaworld.com")) {
+                mainFrameError = "SSL certificate error ${error.primaryError} at ${error.url}"
+            }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

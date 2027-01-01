@@ -142,7 +142,11 @@ class RunService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(Intent(context, RunService::class.java).setAction(ACTION_STOP))
+            try {
+                context.startService(Intent(context, RunService::class.java).setAction(ACTION_STOP))
+            } catch (e: IllegalStateException) {
+                // Service is not running or cannot be started from the background; coordinator already saw stop.
+            }
         }
 
         private fun Intent.command(): RunCommand = when (getStringExtra(EXTRA_COMMAND)) {

@@ -1,23 +1,33 @@
 package com.chapterchain.app.domain
 
 /** What the run engine needs from a browser signed in as one account. */
+enum class LoginStatus { IN, OUT, UNKNOWN }
+
 interface AccountSession {
-    /** Loads the site if needed and reports whether this account's profile is signed in. */
-    suspend fun isLoggedIn(): Boolean
+    /** Loads the site if needed and reports whether this account's profile is signed in, out, or unknown. */
+    suspend fun loginStatus(): LoginStatus
 
     /** Wipes this account's session and signs in again. Throws [RunFailure]. */
     suspend fun forceLogin(credentials: Credentials)
 
     /** Visits the home page and stays there so the daily check-in registers. */
-    suspend fun dailyCheckIn(pauseMillis: Long)
+    suspend fun dailyCheckIn(pauseMillis: Long, sleep: suspend (Long) -> Unit)
 
     /** Loads an already-unlocked chapter so its next-chapter link can be read. */
     suspend fun openSavedChapter(url: String)
 
     suspend fun findNextChapter(novelSlug: String): NextChapterResult
 
-    /** Loads a chapter and returns only once it is verifiably unlocked and rendered. Throws [RunFailure]. */
-    suspend fun openAndVerify(url: String, novelSlug: String, settings: RunSettings): VerifiedChapter
+    /** Clicks a button-only Next control after delays/pause checks and returns the navigated chapter URL. */
+    suspend fun clickNextButton(novelSlug: String): String
+
+    /** Loads a chapter (unless [alreadyNavigated]) and returns only once it is verifiably unlocked. Throws [RunFailure]. */
+    suspend fun openAndVerify(
+        url: String,
+        novelSlug: String,
+        settings: RunSettings,
+        alreadyNavigated: Boolean = false,
+    ): VerifiedChapter
 
     /** Best-effort context for an error log. Must not throw. */
     suspend fun describe(): FailureDiagnostics
@@ -27,6 +37,7 @@ interface AccountSession {
 
 sealed interface NextChapterResult {
     data class Found(val url: String, val via: String) : NextChapterResult
+    data object NextButton : NextChapterResult
     data object CaughtUp : NextChapterResult
     data class NoNavigation(val diagnostics: FailureDiagnostics) : NextChapterResult
 }
