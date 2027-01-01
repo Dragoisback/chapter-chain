@@ -20,6 +20,9 @@ class FakeSite {
     val checkIns = mutableListOf<Long>()
     val logins = mutableListOf<Long>()
     val signedOut = mutableSetOf<Long>()
+    val unknownLogin = mutableSetOf<Long>()
+    val buttonClicks = mutableListOf<String>()
+    val navigatedLoads = mutableListOf<String>()
     var openSessions = 0
     var maxOpenSessions = 0
     var failVerifyOn: String? = null
@@ -38,15 +41,21 @@ class FakeSession(private val site: FakeSite, private val account: Account) : Ac
         site.maxOpenSessions = maxOf(site.maxOpenSessions, site.openSessions)
     }
 
-    override suspend fun isLoggedIn(): Boolean = account.id !in site.signedOut
+    override suspend fun loginStatus(): LoginStatus = when (account.id) {
+        in site.signedOut -> LoginStatus.OUT
+        in site.unknownLogin -> LoginStatus.UNKNOWN
+        else -> LoginStatus.IN
+    }
 
     override suspend fun forceLogin(credentials: Credentials) {
         site.loginFailure?.let { throw it }
         site.logins += account.id
         site.signedOut -= account.id
+        site.unknownLogin -= account.id
     }
 
-    override suspend fun dailyCheckIn(pauseMillis: Long) {
+    override suspend fun dailyCheckIn(pauseMillis: Long, sleep: suspend (Long) -> Unit) {
+        sleep(pauseMillis)
         site.checkIns += account.id
     }
 
@@ -66,7 +75,22 @@ class FakeSession(private val site: FakeSite, private val account: Account) : Ac
         }
     }
 
-    override suspend fun openAndVerify(url: String, novelSlug: String, settings: RunSettings): VerifiedChapter {
+    override suspend fun clickNextButton(novelSlug: String): String {
+        val here = checkNotNull(current)
+        val number = here.substringAfterLast('-').toInt()
+        val url = chapterUrl(novelSlug, number + 1)
+        site.buttonClicks += url
+        current = url
+        return url
+    }
+
+    override suspend fun openAndVerify(
+        url: String,
+        novelSlug: String,
+        settings: RunSettings,
+        alreadyNavigated: Boolean,
+    ): VerifiedChapter {
+        if (!alreadyNavigated) site.navigatedLoads += url
         if (url == site.hangOn) {
             site.hanging.complete(Unit)
             awaitCancellation()

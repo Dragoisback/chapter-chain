@@ -7,6 +7,7 @@ import com.chapterchain.app.domain.ChapterUrls
 import com.chapterchain.app.domain.Credentials
 import com.chapterchain.app.domain.FailureCategory
 import com.chapterchain.app.domain.FailureDiagnostics
+import com.chapterchain.app.domain.LoginStatus
 import com.chapterchain.app.domain.NextChapterResult
 import com.chapterchain.app.domain.RunFailure
 import com.chapterchain.app.domain.RunSettings
@@ -50,9 +51,13 @@ class WuxiaSession(
 
     // ------------------------------------------------------------------ sign-in
 
-    override suspend fun isLoggedIn(): Boolean = onMain {
+    override suspend fun loginStatus(): LoginStatus = onMain {
         if (page.host != SITE_HOST) goTo(HOME)
-        awaitLoginState() == "in"
+        when (awaitLoginState()) {
+            "in" -> LoginStatus.IN
+            "out" -> LoginStatus.OUT
+            else -> LoginStatus.UNKNOWN
+        }
     }
 
     override suspend fun forceLogin(credentials: Credentials) = onMain {
@@ -146,21 +151,23 @@ class WuxiaSession(
 
     // ------------------------------------------------------------------ check-in and chapters
 
-    override suspend fun dailyCheckIn(pauseMillis: Long) = onMain {
+    override suspend fun dailyCheckIn(pauseMillis: Long, sleep: suspend (Long) -> Unit) = onMain {
         goTo(HOME)
-        delay(CHECK_IN_SETTLE)
+        sleep(CHECK_IN_SETTLE)
         // The check-in prompt sometimes only registers on a second load.
-        page.reload(PAGE_TIMEOUT)
-        failOnChallenge()
-        failOnLoadError()
-        delay(pauseMillis)
+        val reloaded = page.reload(PAGE_TIMEOUT)
+        failOnChallenge(HOME)
+        failOnLoadError(HOME)
+        if (!reloaded && page.probe("pageInfo()")?.string("readyState").let { it == null || it == "loading" }) {
+            throw RunFailure(FailureCategory.NETWORK, "The home page did not reload in time for daily check-in.", diagnostics(HOME))
+        }
+        sleep(pauseMillis)
     }
 
     override suspend fun openSavedChapter(url: String) = onMain { goTo(url) }
 
     override suspend fun findNextChapter(novelSlug: String): NextChapterResult = onMain {
         var noneSince: Long? = null
-        var clicked = false
         val deadline = now() + FIND_TIMEOUT
         while (now() < deadline) {
             failOnChallenge()
@@ -175,19 +182,21 @@ class WuxiaSession(
                     val since = noneSince ?: now().also { noneSince = it }
                     if (now() - since >= NONE_STABLE) return@onMain NextChapterResult.CaughtUp
                 }
-                "button" -> {
-                    noneSince = null
-                    if (!clicked) {
-                        clicked = true
-                        val found = followNextButton(novelSlug)
-                        if (found != null) return@onMain found
-                    }
-                }
+                "button" -> return@onMain NextChapterResult.NextButton
                 else -> noneSince = null
             }
             delay(500)
         }
         NextChapterResult.NoNavigation(diagnostics())
+    }
+
+    override suspend fun clickNextButton(novelSlug: String): String = onMain {
+        val found = followNextButton(novelSlug)
+            ?: throw failure(
+                FailureCategory.NAVIGATION_NOT_DETECTED,
+                "Clicking Next did not navigate to a new chapter.",
+            )
+        found.url
     }
 
     /** For a "Next" button with no link: click it and read the address it leads to. */
@@ -206,7 +215,12 @@ class WuxiaSession(
         return null
     }
 
-    override suspend fun openAndVerify(url: String, novelSlug: String, settings: RunSettings): VerifiedChapter =
+    override suspend fun openAndVerify(
+        url: String,
+        novelSlug: String,
+        settings: RunSettings,
+        alreadyNavigated: Boolean,
+    ): VerifiedChapter =
         onMain {
             val ref = ChapterUrls.parse(url)
                 ?: throw failure(FailureCategory.NAVIGATION_NOT_DETECTED, "Not a chapter link: $url")
@@ -214,7 +228,9 @@ class WuxiaSession(
             val deadline = now() + timeout
             val expectedPath = "/novel/${ref.novelSlug}/${ref.chapterSlug}".lowercase()
 
-            page.load(ref.url, timeout)
+            if (!alreadyNavigated || !ChapterUrls.isSameChapter(page.url, ref.url)) {
+                page.load(ref.url, timeout)
+            }
             failOnChallenge(ref.url)
             failOnLoadError(ref.url)
 

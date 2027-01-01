@@ -96,14 +96,17 @@ class RunCoordinator(
         val runControl = RunControl()
         control = runControl
         liveState.value = LiveRun()
-        var ran = false
+        var needsReschedule = false
         try {
             if (!profiles.isSupported) return RunResult.Unsupported
             val batchId = when (val prepared = prepare(command)) {
-                is Prepared.Stop -> return prepared.result
+                is Prepared.Stop -> {
+                    if (prepared.result is RunResult.Finished) needsReschedule = true
+                    return prepared.result
+                }
                 is Prepared.Batch -> prepared.id
             }
-            ran = true
+            needsReschedule = true
             val engine = RunEngine(
                 store = store,
                 sessions = sessions,
@@ -126,12 +129,13 @@ class RunCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            needsReschedule = true
             return RunResult.Finished(recordFault("The run stopped unexpectedly.", e))
         } finally {
             control = null
             liveState.value = null
             mutex.unlock()
-            if (ran) withContext(NonCancellable) { reschedule() }
+            if (needsReschedule) withContext(NonCancellable) { reschedule() }
         }
     }
 

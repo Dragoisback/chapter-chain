@@ -435,4 +435,47 @@ class RunEngineTest {
         assertEquals(BatchStatus.DISCARDED, store.batches.single().status)
         assertTrue(controller.start(RunScope.All, RunTrigger.MANUAL) is StartResult.Ready)
     }
+
+    @Test
+    fun buttonNextWaitsBeforeClickingAndDoesNotReload() = runTest {
+        account(1)
+        novel(1, 1, k = 2)
+        site.nextOverride = { NextChapterResult.NextButton }
+
+        val outcome = engine().run(start())
+
+        assertTrue(outcome is RunOutcome.Completed)
+        assertEquals(12, saved(1))
+        assertEquals(listOf(chapterUrl("novel1", 11), chapterUrl("novel1", 12)), site.buttonClicks)
+        assertTrue(site.navigatedLoads.isEmpty())
+    }
+
+    @Test
+    fun pauseBeforeButtonNextDoesNotClickNextChapter() = runTest {
+        account(1)
+        novel(1, 1, k = 2)
+        site.nextOverride = { NextChapterResult.NextButton }
+        onPhase = { if (it.phase == "Waiting before the next chapter") control.pauseRequested = true }
+
+        val outcome = engine().run(start())
+
+        assertTrue(outcome is RunOutcome.Paused)
+        assertEquals(11, saved(1))
+        assertEquals(listOf(chapterUrl("novel1", 11)), site.buttonClicks)
+    }
+
+    @Test
+    fun unknownLoginStatusBetweenNovelsDoesNotTriggerForceLogin() = runTest {
+        account(1)
+        novel(1, 1)
+        novel(2, 1)
+        onPhase = { if (it.phase == "Chapter unlocked" && it.itemIndex == 1) site.unknownLogin += 1L }
+
+        val outcome = engine().run(start())
+
+        assertTrue(outcome is RunOutcome.Completed)
+        assertTrue(site.logins.isEmpty())
+        assertEquals(11, saved(1))
+        assertEquals(11, saved(2))
+    }
 }

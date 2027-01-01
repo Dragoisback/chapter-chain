@@ -178,25 +178,39 @@
   function contentContainer() {
     const selectors = ['.chapter-content', '#chapter-content', '[class*="chapterContent"]',
       '[class*="ChapterContent"]', '[class*="chapter-content"]', '.fr-view', 'article'];
-    const weight = (el) => all('p', el).reduce((sum, p) => sum + textOf(p).length, 0);
-    for (const selector of selectors) {
-      let best = null;
-      let bestWeight = 0;
-      for (const el of all(selector)) {
-        if (isChrome(el)) continue;
-        const w = weight(el);
-        if (w > bestWeight) {
-          best = el;
-          bestWeight = w;
+    const pWeight = (el) => all('p', el).reduce((sum, p) => sum + textOf(p).length, 0);
+    const blockWeight = (el) => {
+      const divs = all(':scope > div', el).filter((d) => isShown(d) && !isChrome(d));
+      const divTotal = divs.reduce((sum, d) => sum + textOf(d).length, 0);
+      return divTotal > 0 ? divTotal : (isShown(el) ? textOf(el).length : 0);
+    };
+    for (const scorer of [pWeight, blockWeight]) {
+      for (const selector of selectors) {
+        let best = null;
+        let bestWeight = 0;
+        for (const el of all(selector)) {
+          if (isChrome(el)) continue;
+          const w = scorer(el);
+          if (w > bestWeight) {
+            best = el;
+            bestWeight = w;
+          }
         }
+        if (best) return best;
       }
-      if (best) return best;
     }
-    // No known container: take the element that directly holds the most paragraph text.
+    // No known container: take the element that directly holds the most paragraph (or div-block) text.
     const totals = new Map();
     for (const p of all('p')) {
       if (isChrome(p) || !p.parentElement) continue;
       totals.set(p.parentElement, (totals.get(p.parentElement) || 0) + textOf(p).length);
+    }
+    if (totals.size === 0) {
+      for (const d of all('div')) {
+        if (isChrome(d) || !isShown(d) || !d.parentElement || d.children.length > 0) continue;
+        const len = textOf(d).length;
+        if (len >= 40) totals.set(d.parentElement, (totals.get(d.parentElement) || 0) + len);
+      }
     }
     let best = null;
     for (const [el, total] of totals) {
@@ -317,6 +331,36 @@
       .find((el) => isShown(el) && !isDisabled(el) && pattern.test(textOf(el) || labelOf(el))) || null;
   }
 
+  function hasHydratedUser() {
+    const looksLikeUser = (node, budget, depth) => {
+      if (!node || typeof node !== 'object' || depth > 5 || budget.left-- <= 0) return false;
+      if (!Array.isArray(node)) {
+        if (node.isAuthenticated === true) return true;
+        const hasIdentity = Boolean(node.userName || node.username || node.email);
+        const hasAccountField = Boolean(node.id || node.userId || 'karma' in node || 'vip' in node || 'isVip' in node);
+        if (hasIdentity && hasAccountField) return true;
+      }
+      for (const key of Object.keys(node)) {
+        if (looksLikeUser(node[key], budget, depth + 1)) return true;
+      }
+      return false;
+    };
+    try {
+      const client = queryClient();
+      if (client) {
+        for (const query of client.getQueryCache().getAll()) {
+          if (looksLikeUser(query.state && query.state.data, { left: 1500 }, 0)) return true;
+        }
+      } else {
+        const state = ssrState();
+        if (state && looksLikeUser(state, { left: 2500 }, 0)) return true;
+      }
+    } catch (error) {
+      // Ignore inspection errors.
+    }
+    return false;
+  }
+
   function loginState() {
     let expired = false;
     try {
@@ -338,6 +382,8 @@
     } catch (error) {
       // Not JSON.
     }
+    if (hasHydratedUser()) return 'in';
+    if (all('a[href="/profile"], a[href^="/manage/"], [data-testid="user-avatar"]').some(isShown)) return 'in';
     return control(/^(log ?out|sign ?out)$/i) ? 'in' : 'unknown';
   }
 
@@ -517,8 +563,12 @@
     const reasons = [];
     if (options.expectedPath && pathOf(location.href) !== options.expectedPath) reasons.push('wrong_page');
     if (doc().readyState === 'loading') reasons.push('still_loading');
+    const confirmedUnlocked = locks.length === 0 &&
+      ((ld.articles > 0 && ld.saysFree && !ld.saysNotFree) || state.isTeaser === false);
+    const minParagraphs = confirmedUnlocked ? 1 : 3;
+    const minWords = confirmedUnlocked ? Math.min(options.minWords || 250, 20) : (options.minWords || 250);
     if (!container) reasons.push('no_content_container');
-    else if (size.paragraphs < 3 || size.words < (options.minWords || 250)) reasons.push('content_too_short');
+    else if (size.paragraphs < minParagraphs || size.words < minWords) reasons.push('content_too_short');
     if (skeleton) reasons.push('loading_skeleton');
     if (!ld.ok) reasons.push('metadata_not_free');
     if (state.isTeaser === true) reasons.push('state_is_teaser');

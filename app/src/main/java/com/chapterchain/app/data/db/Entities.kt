@@ -44,6 +44,37 @@ data class AccountEntity(
         sortOrder = sortOrder,
         hasCredentials = hasCredentials,
     )
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AccountEntity) return false
+        return id == other.id &&
+            displayName == other.displayName &&
+            profileName == other.profileName &&
+            encryptedEmail.contentEquals(other.encryptedEmail) &&
+            encryptedPassword.contentEquals(other.encryptedPassword) &&
+            encryptionIv.contentEquals(other.encryptionIv) &&
+            lastForceLoginAt == other.lastForceLoginAt &&
+            lastDailyCheckInAt == other.lastDailyCheckInAt &&
+            forceReloginIntervalDays == other.forceReloginIntervalDays &&
+            isEnabled == other.isEnabled &&
+            sortOrder == other.sortOrder
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + displayName.hashCode()
+        result = 31 * result + profileName.hashCode()
+        result = 31 * result + (encryptedEmail?.contentHashCode() ?: 0)
+        result = 31 * result + (encryptedPassword?.contentHashCode() ?: 0)
+        result = 31 * result + (encryptionIv?.contentHashCode() ?: 0)
+        result = 31 * result + (lastForceLoginAt?.hashCode() ?: 0)
+        result = 31 * result + (lastDailyCheckInAt?.hashCode() ?: 0)
+        result = 31 * result + (forceReloginIntervalDays ?: 0)
+        result = 31 * result + isEnabled.hashCode()
+        result = 31 * result + sortOrder
+        return result
+    }
 }
 
 @Entity(

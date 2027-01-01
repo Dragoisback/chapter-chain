@@ -123,7 +123,7 @@ class RunEngine(
         val completed = context.item.completedChapters
         val current = state.session
         if (current != null && state.accountId == account.id) {
-            if (!current.isLoggedIn()) signIn(current, context)
+            if (current.loginStatus() == LoginStatus.OUT) signIn(current, context)
             return current
         }
         state.closeSession()
@@ -133,7 +133,7 @@ class RunEngine(
         state.accountId = account.id
 
         report(context, "Checking sign-in", completed)
-        if (isLoginDue(account, runSettings) || !session.isLoggedIn()) signIn(session, context)
+        if (isLoginDue(account, runSettings) || session.loginStatus() == LoginStatus.OUT) signIn(session, context)
         checkPause()
         dailyCheckIn(session, context, state.batch, runSettings)
         return session
@@ -168,7 +168,7 @@ class RunEngine(
         // Once per run. A run resumed on a later UTC day (the site's daily reset) checks in again.
         if (last != null && last >= batch.createdAt && utcDay(last) == utcDay(clock.now())) return
         report(context, "Daily check-in", context.item.completedChapters)
-        session.dailyCheckIn(runSettings.checkInPauseSeconds * 1000L)
+        session.dailyCheckIn(runSettings.checkInPauseSeconds * 1000L, ::pausableSleep)
         store.recordCheckIn(account.id, clock.now())
         store.log(LogLevel.INFO, "Daily check-in done for ${account.displayName}", accountId = account.id, batchId = batch.id)
     }
@@ -207,14 +207,26 @@ class RunEngine(
                     next.diagnostics,
                 )
 
-                is NextChapterResult.Found -> {
-                    val target = checkedNext(next.url, novel, saved)
+                is NextChapterResult.Found, NextChapterResult.NextButton -> {
+                    val isButton = next is NextChapterResult.NextButton
+                    val preCheckedTarget = if (next is NextChapterResult.Found) {
+                        checkedNext(next.url, novel, saved)
+                    } else {
+                        null
+                    }
                     if (completed > 0) {
                         report(context, "Waiting before the next chapter", completed)
                         pausableSleep(runSettings.intraDelay.pickMillis(random))
                     }
+                    checkPause()
                     report(context, "Unlocking the next chapter", completed)
-                    val chapter = session.openAndVerify(target, novel.novelSlug, runSettings)
+                    val target = preCheckedTarget ?: checkedNext(session.clickNextButton(novel.novelSlug), novel, saved)
+                    val chapter = session.openAndVerify(
+                        url = target,
+                        novelSlug = novel.novelSlug,
+                        settings = runSettings,
+                        alreadyNavigated = isButton,
+                    )
                     clock.sleep(runSettings.settleDelaySeconds * 1000L)
                     val advanced = withContext(NonCancellable) {
                         store.advanceChapter(item.id, novel.id, saved, chapter, clock.now())

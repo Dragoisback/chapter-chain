@@ -121,10 +121,10 @@ class Notifications(context: Context) {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun service(action: String): PendingIntent = PendingIntent.getService(
+    private fun service(action: String): PendingIntent = PendingIntent.getBroadcast(
         context,
         action.hashCode(),
-        Intent(context, RunService::class.java).setAction(action),
+        Intent(context, RunActionReceiver::class.java).setAction(action),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

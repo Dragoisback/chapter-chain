@@ -22,6 +22,7 @@ import com.chapterchain.app.domain.QueueItem
 import com.chapterchain.app.domain.QueueStatus
 import com.chapterchain.app.domain.Redaction
 import com.chapterchain.app.domain.RunBatch
+import com.chapterchain.app.domain.RunClock
 import com.chapterchain.app.domain.RunFailure
 import com.chapterchain.app.domain.RunStore
 import com.chapterchain.app.domain.RunTrigger
@@ -33,6 +34,7 @@ class RoomRunStore(
     private val db: AppDatabase,
     private val cipher: CredentialCipher,
     private val deviceDetails: () -> DeviceDetails,
+    private val clock: RunClock = SystemRunClock,
 ) : RunStore {
 
     override suspend fun batch(id: Long): RunBatch? = db.batchDao().batch(id)?.toDomain()
@@ -133,7 +135,7 @@ class RoomRunStore(
     override suspend fun log(level: LogLevel, message: String, accountId: Long?, novelId: Long?, batchId: Long?) {
         db.logDao().insertRun(
             RunLogEntity(
-                timestamp = System.currentTimeMillis(),
+                timestamp = clock.now(),
                 level = level,
                 message = Redaction.scrub(message),
                 accountId = accountId,
