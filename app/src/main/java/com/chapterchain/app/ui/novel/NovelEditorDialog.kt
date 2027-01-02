@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.chapterchain.app.data.NovelForm
 import com.chapterchain.app.domain.Account
 import com.chapterchain.app.domain.ChapterUrls
@@ -90,6 +92,9 @@ fun NovelEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Without these the dialog does not shrink for the keyboard on recent Android, and Save ends up under it.
+        modifier = Modifier.safeDrawingPadding(),
+        properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(if (novel == null) "Add novel" else "Edit novel") },
         text = {
             Column(
