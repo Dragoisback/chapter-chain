@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.chapterchain.app.data.AccountForm
 import com.chapterchain.app.domain.Account
 import kotlinx.coroutines.CancellationException
@@ -75,6 +77,9 @@ fun AccountEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Without these the dialog does not shrink for the keyboard on recent Android, and Save ends up under it.
+        modifier = Modifier.safeDrawingPadding(),
+        properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(if (account == null) "Add account" else "Edit account") },
         text = {
             Column(

@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chapterchain.app.AppContainer
@@ -63,7 +65,8 @@ fun AccountsScreen(container: AppContainer) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = NEW_ACCOUNT },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // The button's accessible name comes from the icon: its text is hidden from screen readers.
+                icon = { Icon(Icons.Filled.Add, contentDescription = "Add account") },
                 text = { Text("Add account") },
             )
         },
@@ -147,7 +150,13 @@ private fun AccountCard(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = account.isEnabled, onCheckedChange = onEnabled, enabled = !busy)
+                Switch(
+                    checked = account.isEnabled,
+                    onCheckedChange = onEnabled,
+                    enabled = !busy,
+                    // Nothing on screen labels it, so a screen reader needs the words.
+                    modifier = Modifier.semantics { contentDescription = "Include ${account.displayName} in updates" },
+                )
             }
             if (!account.hasCredentials) {
                 Text("Enter the email and password before updating.", color = MaterialTheme.colorScheme.error)

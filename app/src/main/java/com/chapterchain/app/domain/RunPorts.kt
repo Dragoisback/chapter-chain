@@ -21,7 +21,10 @@ interface AccountSession {
     /** Clicks a button-only Next control after delays/pause checks and returns the navigated chapter URL. */
     suspend fun clickNextButton(novelSlug: String): String
 
-    /** Loads a chapter (unless [alreadyNavigated]) and returns only once it is verifiably unlocked. Throws [RunFailure]. */
+    /**
+     * Loads a chapter and returns only once it is verifiably unlocked and rendered. Throws [RunFailure].
+     * [alreadyNavigated] means a click has just opened it, so the click is given time to finish first.
+     */
     suspend fun openAndVerify(
         url: String,
         novelSlug: String,

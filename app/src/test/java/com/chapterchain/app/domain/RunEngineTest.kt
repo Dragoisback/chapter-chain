@@ -437,7 +437,7 @@ class RunEngineTest {
     }
 
     @Test
-    fun buttonNextWaitsBeforeClickingAndDoesNotReload() = runTest {
+    fun buttonNextWaitsBeforeClickingAndFlagsTheNavigation() = runTest {
         account(1)
         novel(1, 1, k = 2)
         site.nextOverride = { NextChapterResult.NextButton }
