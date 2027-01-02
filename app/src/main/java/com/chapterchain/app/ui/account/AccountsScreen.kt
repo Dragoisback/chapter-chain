@@ -63,7 +63,8 @@ fun AccountsScreen(container: AppContainer) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = NEW_ACCOUNT },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // The button's accessible name comes from the icon: its text is hidden from screen readers.
+                icon = { Icon(Icons.Filled.Add, contentDescription = "Add account") },
                 text = { Text("Add account") },
             )
         },
