@@ -224,13 +224,15 @@ class WuxiaSession(
         onMain {
             val ref = ChapterUrls.parse(url)
                 ?: throw failure(FailureCategory.NAVIGATION_NOT_DETECTED, "Not a chapter link: $url")
+            // A click changes the address without loading a new document, so the previous chapter's
+            // text and metadata can still be on screen. Let the click's own requests finish, then load
+            // the chapter afresh before trusting anything on the page.
+            if (alreadyNavigated) delay(CLICK_SETTLE)
             val timeout = settings.hydrationTimeoutSeconds * 1_000L
             val deadline = now() + timeout
             val expectedPath = "/novel/${ref.novelSlug}/${ref.chapterSlug}".lowercase()
 
-            if (!alreadyNavigated || !ChapterUrls.isSameChapter(page.url, ref.url)) {
-                page.load(ref.url, timeout)
-            }
+            page.load(ref.url, timeout)
             failOnChallenge(ref.url)
             failOnLoadError(ref.url)
 
@@ -384,6 +386,7 @@ class WuxiaSession(
         const val SUBMIT_TIMEOUT = 30_000L
         const val CONFIRM_TIMEOUT = 60_000L
         const val CHECK_IN_SETTLE = 4_000L
+        const val CLICK_SETTLE = 3_000L
         const val FIND_TIMEOUT = 45_000L
         const val NONE_STABLE = 4_000L
         const val CHALLENGE_GRACE = 10_000L
